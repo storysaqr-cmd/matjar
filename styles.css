@@ -57,4 +57,5 @@ footer a{display:block;color:var(--ink2);font-size:15px;margin-bottom:4px}
 footer .fine{color:#6b6350;font-size:13.5px;margin-top:18px}
 .pill{display:inline-block;background:#eef1f8;border:1px solid #dde3f0;border-radius:999px;padding:4px 12px;font-size:14px;color:var(--ink2);margin:0 0 14px}
 .hero .pill{background:#f6edd2;border-color:#e8d9a8;color:#5a4a1c}
+.warnline{font-size:14px;color:#7a5200;background:#fff7e6;border:1px solid #f3d9a4;border-radius:10px;padding:10px 12px;margin:10px 0 0;line-height:1.8}
 @media (max-width:600px){.hero{padding:40px 0 26px}section{padding:34px 0}.nav{gap:12px}}
