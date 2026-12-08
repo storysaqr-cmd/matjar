@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مقسّم البوستات — حوّل النص الطويل لبوستات جاهزة</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150;--soft:#f2ece0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding:26px 16px 60px}
+header h1{font-size:1.45rem;margin:0 0 8px}
+header p{margin:0 0 18px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{font-size:1rem;margin:0 0 12px}
+label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:6px}
+select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:inherit}
+textarea{min-height:210px;resize:vertical;line-height:1.9}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px 16px;color:inherit}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.ghost{background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.meta{font-size:.85rem;color:var(--muted);margin-top:8px}
+.part{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:#fffdf8}
+.part .head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.part .body{white-space:pre-wrap;word-break:break-word}
+.part .over{color:#b42318;font-weight:700}
+.copy{font-size:.8rem;padding:6px 12px}
+footer{font-size:.8rem;color:var(--muted);margin-top:24px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>مقسّم البوستات</h1>
+    <p>الصق نص طويل، اختار المنصة، وهتلاقيه مقسّم لبوستات مرقّمة وكل واحد جوه الحد. كل حاجة على جهازك.</p>
+  </header>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>المنصة</label>
+        <select id="platform"></select>
+      </div>
+      <div>
+        <label>حد الأحرف</label>
+        <input id="limit" type="number" min="50" max="10000" step="10" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+      </div>
+    </div>
+    <div style="margin-top:12px">
+      <label>النص</label>
+      <textarea id="text" placeholder="الصق هنا المقال أو الفكرة الطويلة…"></textarea>
+    </div>
+    <div class="actions">
+      <button class="primary" id="split">قسّم</button>
+      <button class="ghost" id="sample">حطّ نص مثال</button>
+      <button class="ghost" id="copyall" disabled>انسخ الكل</button>
+      <button class="ghost" id="clear">امسح</button>
+    </div>
+    <div class="meta" id="meta"></div>
+  </div>
+
+  <div id="out"></div>
+
+  <footer>
+    الأداة دي اتبنت بأدوات ذكاء اصطناعي. النص بيفضل على جهازك، ومفيش أي حاجة بتتبعت لأي سيرفر.
+  </footer>
+</div>
+
+<script>
+// مقسّم البوستات — يقسّم نص طويل لأجزاء بحد أحرف لكل منصة
+
+const PLATFORMS = [
+  { id: 'x', name: 'X (تويتر)', limit: 280, note: 'حد البوست الواحد ٢٨٠ حرف.' },
+  { id: 'threads', name: 'ثريدز', limit: 500, note: 'حد البوست ٥٠٠ حرف.' },
+  { id: 'instagram', name: 'إنستجرام', limit: 2200, note: 'حد الكابشن ٢٢٠٠ حرف.' },
+  { id: 'linkedin', name: 'لينكدإن', limit: 3000, note: 'حد البوست ٣٠٠٠ حرف.' },
+  { id: 'telegram', name: 'تلجرام', limit: 4096, note: 'حد الرسالة ٤٠٩٦ حرف.' },
+  { id: 'whatsapp', name: 'واتساب', limit: 4000, note: 'بنقسّم على ٤٠٠٠ حرف عشان الرسالة تبقى مقروءة.' },
+];
+
+const AR = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+function toArabicDigits(n) {
+  return String(n).split('').map((d) => (/[0-9]/.test(d) ? AR[Number(d)] : d)).join('');
+}
+
+function normalize(text) {
+  return String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function splitSentences(paragraph) {
+  const out = [];
+  let buf = '';
+  for (const ch of String(paragraph)) {
+    buf += ch;
+    if (ch === '.' || ch === '!' || ch === '?' || ch === '؟' || ch === '…' || ch === '۔' || ch === '\n') {
+      const t = buf.trim();
+      if (t) out.push(t);
+      buf = '';
+    }
+  }
+  const last = buf.trim();
+  if (last) out.push(last);
+  return out;
+}
+
+function hardSplit(text, limit) {
+  const out = [];
+  let rest = text;
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf(' ', limit);
+    if (cut < Math.floor(limit * 0.5)) cut = limit;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+function splitText(text, limit) {
+  const clean = normalize(text);
+  const cap = Math.max(20, Math.round(Number(limit) || 280));
+  if (!clean) return [];
+  const units = [];
+  let paraIdx = 0;
+  for (const para of clean.split(/\n{2,}/)) {
+    for (const s of splitSentences(para)) units.push({ text: s, para: paraIdx });
+    paraIdx++;
+  }
+  const parts = [];
+  let cur = '';
+  let lastPara = -1;
+  const flush = () => { if (cur.trim()) parts.push(cur.trim()); cur = ''; lastPara = -1; };
+  for (const u of units) {
+    if (u.text.length > cap) {
+      flush();
+      for (const chunk of hardSplit(u.text, cap)) parts.push(chunk);
+      continue;
+    }
+    const sep = lastPara === -1 ? '' : (u.para !== lastPara ? '\n\n' : '\n');
+    if (!cur) { cur = u.text; lastPara = u.para; }
+    else if ((cur + sep + u.text).length <= cap) { cur = cur + sep + u.text; lastPara = u.para; }
+    else { flush(); cur = u.text; lastPara = u.para; }
+  }
+  flush();
+  return parts;
+}
+
+function numberParts(parts) {
+  const total = parts.length;
+  return parts.map((p, i) => (total > 1 ? toArabicDigits(i + 1) + '/' + toArabicDigits(total) + '\n' + p : p));
+}
+
+// يقسّم ويرقّم، وبيتأكد إن كل جزء بعد الترقيم لسه جوه الحد
+function planPost(text, limit) {
+  let cap = Math.max(20, Math.round(Number(limit) || 280));
+  let parts = splitText(text, cap);
+  for (let i = 0; i < 3 && parts.length > 1; i++) {
+    const numbered = numberParts(parts);
+    const over = numbered.filter((p) => p.length > cap);
+    if (!over.length) return { parts: numbered, limit: cap, fits: true };
+    cap = Math.max(20, cap - 12);
+    parts = splitText(text, cap);
+  }
+  const numbered = numberParts(parts);
+  return { parts: numbered, limit: cap, fits: numbered.every((p) => p.length <= cap) };
+}
+
+function stats(text) {
+  const clean = normalize(text);
+  const words = clean ? clean.split(/\s+/).filter(Boolean).length : 0;
+  const chars = clean.length;
+  const readingSeconds = Math.round((words / 180) * 60);
+  return { chars, words, readingSeconds };
+}
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+
+var state = { parts: [] };
+
+function init() {
+  var sel = document.getElementById('platform');
+  PLATFORMS.forEach(function (p, i) {
+    var o = document.createElement('option');
+    o.value = p.id; o.textContent = p.name + ' — ' + toArabicDigits(p.limit) + ' حرف';
+    if (i === 0) o.selected = true;
+    sel.appendChild(o);
+  });
+  var lim = document.getElementById('limit');
+  lim.value = PLATFORMS[0].limit;
+  sel.addEventListener('change', function () {
+    var p = PLATFORMS.filter(function (x) { return x.id === sel.value; })[0];
+    if (p) lim.value = p.limit;
+    updateMeta();
+  });
+  document.getElementById('text').addEventListener('input', updateMeta);
+  document.getElementById('split').addEventListener('click', run);
+  document.getElementById('clear').addEventListener('click', function () {
+    document.getElementById('text').value = '';
+    state.parts = []; document.getElementById('out').innerHTML = '';
+    document.getElementById('copyall').disabled = true;
+    updateMeta();
+  });
+  document.getElementById('sample').addEventListener('click', function () {
+    document.getElementById('text').value = SAMPLE;
+    updateMeta();
+  });
+  document.getElementById('copyall').addEventListener('click', function () {
+    copyText(state.parts.join('\n\n'));
+  });
+  updateMeta();
+}
+
+var SAMPLE = 'الكتابة للناس حاجة، والكتابة لجهاز حاجة تانية. أول ما بتكتب بوست طويل، بتلاقي نفسك بتقص في المعنى عشان تدخل في الحد. ' +
+  'الحل إنك تقسم الفكرة لأجزاء، كل جزء فيه فكرة واحدة كاملة. الجزء الأول بيشد القارئ، والتاني بيشرح، والتالت بيقفل بخطوة عملية. ' +
+  'جرب تقسّم مقالك لخمس بوستات، وشوف الفرق في التفاعل. مش شرط كل بوست يبقى طويل، المهم إن كل واحد يوقف لوحده.';
+
+function updateMeta() {
+  var t = document.getElementById('text').value;
+  var s = stats(t);
+  var limit = Number(document.getElementById('limit').value) || 280;
+  var need = s.chars ? Math.max(1, Math.ceil(s.chars / limit)) : 0;
+  document.getElementById('meta').textContent = s.chars
+    ? 'الأحرف: ' + toArabicDigits(s.chars) + ' · الكلمات: ' + toArabicDigits(s.words) + ' · قراءة ' + toArabicDigits(s.readingSeconds) + ' ثانية · هيتقسم على حوالي ' + toArabicDigits(need) + ' بوست'
+    : 'لسه مفيش نص.';
+}
+
+function run() {
+  var text = document.getElementById('text').value;
+  var limit = Number(document.getElementById('limit').value) || 280;
+  var res = planPost(text, limit);
+  state.parts = res.parts;
+  render(res);
+  document.getElementById('copyall').disabled = !res.parts.length;
+}
+
+function render(res) {
+  var out = document.getElementById('out');
+  if (!res.parts.length) { out.innerHTML = '<div class="card">مفيش نص يتقسم.</div>'; return; }
+  out.innerHTML = '<div class="card"><h2>النتيجة: ' + toArabicDigits(res.parts.length) + ' بوست</h2>' +
+    res.parts.map(function (p, i) {
+      var over = p.length > res.limit;
+      return '<div class="part"><div class="head"><span>بوست ' + toArabicDigits(i + 1) + '</span>' +
+        '<span class="' + (over ? 'over' : '') + '">' + toArabicDigits(p.length) + ' / ' + toArabicDigits(res.limit) + ' حرف</span>' +
+        '<button class="ghost copy" data-i="' + i + '">انسخ</button></div>' +
+        '<div class="body">' + escapeHTML(p) + '</div></div>';
+    }).join('') + '</div>';
+  Array.prototype.forEach.call(out.querySelectorAll('button.copy'), function (b) {
+    b.addEventListener('click', function () {
+      copyText(state.parts[Number(b.getAttribute('data-i'))]);
+      b.textContent = 'اتنسخ';
+      setTimeout(function () { b.textContent = 'انسخ'; }, 1200);
+    });
+  });
+}
+
+function copyText(t) {
+  if (navigator.clipboard) { navigator.clipboard.writeText(t); return; }
+  var ta = document.createElement('textarea');
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+}
+
+init();
+</script>
+
+<script>
+(function(){
+  var ta = document.getElementById('text');
+  ta.maxLength = 1000;
+  window.copyText = function(){
+    var m = document.getElementById('meta');
+    m.textContent = 'النسخ في النسخة الكاملة. التجربة لحد ١٠٠٠ حرف.';
+  };
+})();
+</script>
+<script>(function(){var b=document.createElement('div');b.textContent="نسخة تجريبية من مقسّم البوستات: لحد ١٠٠٠ حرف، والنسخ في النسخة الكاملة.";b.style.cssText='background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.8';var w=document.querySelector('.wrap');w.insertBefore(b,w.children[1]);})();</script></body>
+</html>
