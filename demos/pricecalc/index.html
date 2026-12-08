@@ -76,12 +76,15 @@ footer a{color:#12a150;font-weight:600}
 </div>
 
 <script>
+// حاسبة سعر الخدمة — من مصاريفك ووقتك لسعر ساعة وسعر مشروع
+
 function clampNum(v, min, max, fallback) {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
 }
 
+// أقل من الحد الأدنى (زي صفر ساعات) بيرجع للافتراضي بدل ما يتقص لرقم صغير يطلّع سعر غريب
 function posOr(v, min, max, fallback) {
   const n = Number(v);
   if (!Number.isFinite(n) || n < min) return fallback;
@@ -107,17 +110,18 @@ function compute(input) {
   const projectRaw = hourlyRaw * projectHours;
 
   const hourly = roundUpTo(hourlyRaw, step);
-  const project = roundUpTo(projectRaw, step);
+  // المشروع بيتحسب من سعر الساعة المعلن بعد التقريب، عشان 140 × 20 ساعة = 2,800 بالظبط
+  const project = roundUpTo(hourly * projectHours, step);
   const minProjects = project > 0 ? Math.ceil(needed / project) : 0;
 
   return {
-    hourly: hourly,
-    project: project,
-    minProjects: minProjects,
+    hourly,
+    project,
+    minProjects,
     billableHours: Math.round(billableHours),
     needed: Math.round(needed),
-    hourlyRaw: hourlyRaw,
-    projectRaw: projectRaw
+    hourlyRaw,
+    projectRaw,
   };
 }
 
@@ -132,9 +136,16 @@ function summary(input, out, currency) {
     'سعر الساعة: ' + fmt(out.hourly) + ' ' + c,
     'سعر المشروع (' + fmt(input.projectHours || 20) + ' ساعة): ' + fmt(out.project) + ' ' + c,
     'محتاج ' + fmt(out.minProjects) + ' مشروع في الشهر لتغطية ' + fmt(out.needed) + ' ' + c,
-    'ساعات قابلة للتحصيل: ' + fmt(out.billableHours) + ' ساعة في الشهر'
+    'ساعات قابلة للتحصيل: ' + fmt(out.billableHours) + ' ساعة في الشهر',
   ].join('\n');
 }
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 
 var lastText = '';
 
@@ -145,7 +156,7 @@ function readInput() {
     billablePercent: document.getElementById('billable').value,
     marginPercent: document.getElementById('margin').value,
     projectHours: document.getElementById('projectHours').value,
-    roundStep: document.getElementById('step').value
+    roundStep: document.getElementById('step').value,
   };
 }
 
