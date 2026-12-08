@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ضاغط الصور — صغّر صورك قبل ما ترفعها</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150;--soft:#f2ece0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.6}
+.wrap{max-width:900px;margin:0 auto;padding:26px 16px 60px}
+header h1{font-size:1.45rem;margin:0 0 8px}
+header p{margin:0 0 20px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{font-size:1.02rem;margin:0 0 12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:640px){.grid3{grid-template-columns:1fr}}
+label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:6px}
+select,input[type=range]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.drop{border:2px dashed #d9cfbb;border-radius:16px;padding:26px;text-align:center;background:#fffdf8;cursor:pointer}
+.drop.hot{border-color:var(--green);background:#f3fbf6}
+.drop p{margin:6px 0;color:var(--muted)}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px 16px;color:inherit}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.ghost{background:#fff}
+button:disabled{opacity:.5;cursor:default}
+.item{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.thumb{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--soft)}
+.name{font-size:.92rem;font-weight:600;word-break:break-all}
+.sizes{font-size:.82rem;color:var(--muted)}
+.save{color:var(--green);font-weight:700}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.summary{font-size:.9rem;color:var(--ink);background:#f3fbf6;border:1px solid #cdebd8;border-radius:12px;padding:10px 12px;margin-top:12px}
+footer{font-size:.8rem;color:var(--muted);margin-top:24px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ضاغط الصور</h1>
+    <p>اختار صورك، حدد العرض والجودة، ونزّلها أصغر وجاهزة للنشر. كل حاجة بتحصل على جهازك، مفيش صور بتترفع لأي سيرفر.</p>
+  </header>
+
+  <div class="card">
+    <h2>الإعدادات</h2>
+    <div class="grid3">
+      <div><label>أقصى عرض</label><select id="preset"></select></div>
+      <div><label>الجودة: <span id="qval">80</span>%</label><input id="quality" type="range" min="40" max="95" step="1" value="80"></div>
+      <div><label>الصيغة</label><select id="format"></select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <p><strong>اسحب الصور هنا</strong> أو اضغط تختار من جهازك</p>
+      <p>JPG، PNG، WebP — أي عدد</p>
+      <input id="file" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="actions">
+      <button class="primary" id="run" disabled>اضغط الصور</button>
+      <button class="ghost" id="dl" disabled>نزّل الكل</button>
+      <button class="ghost" id="clear" disabled>امسح القائمة</button>
+    </div>
+    <div class="summary" id="summary" hidden></div>
+    <div id="list"></div>
+  </div>
+
+  <footer>
+    الأداة دي اتبنت بأدوات ذكاء اصطناعي. الصور بتفضل على جهازك، والأداة بتشتغل من غير إنترنت ومن غير أي حساب.
+  </footer>
+</div>
+
+<script>
+// ضاغط الصور — الدوال النقية اللي بتتختبر في نود
+// الضغط نفسه بيحصل في المتصفح بالكانفاس، والمنطق هنا بيتحكم في المقاسات والأسماء.
+
+const PRESETS = [
+  { label: '١٢٨٠ بكسل (سوشيال)', width: 1280 },
+  { label: '١٦٠٠ بكسل (مقال)', width: 1600 },
+  { label: '٢٠٤٠ بكسل (غلاف)', width: 2040 },
+  { label: '١٠٨٠ بكسل (موبايل)', width: 1080 },
+];
+
+const FORMATS = [
+  { mime: 'image/webp', ext: 'webp', label: 'WebP (الأصغر)' },
+  { mime: 'image/jpeg', ext: 'jpg', label: 'JPG (متوافق مع كل حاجة)' },
+];
+
+function clamp(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function quality(value) {
+  return Math.round(clamp(value, 0.4, 0.95) * 100) / 100;
+}
+
+// العرض المستهدف: ما نكبّرش صورة أصغر من الهدف
+function targetWidth(originalWidth, maxWidth) {
+  const w = Math.max(1, Math.round(Number(originalWidth) || 0));
+  const cap = Math.max(320, Math.min(4096, Math.round(Number(maxWidth) || 1600)));
+  return Math.min(w, cap);
+}
+
+function targetSize(w, h, maxWidth) {
+  const tw = targetWidth(w, maxWidth);
+  const th = Math.max(1, Math.round((h * tw) / Math.max(1, w)));
+  return { width: tw, height: th };
+}
+
+function outName(name, ext) {
+  const base = String(name || 'image').replace(/\.[^.]+$/, '').replace(/[^\w\u0600-\u06FF.-]+/g, '-').slice(0, 60) || 'image';
+  return base + '.' + ext;
+}
+
+function formatBytes(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return b + ' بايت';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(0) + ' ك.ب';
+  return (b / (1024 * 1024)).toFixed(1) + ' م.ب';
+}
+
+function savings(before, after) {
+  const b = Number(before) || 0;
+  const a = Number(after) || 0;
+  if (!b || !a || a >= b) return 0;
+  return Math.round(((b - a) / b) * 100);
+}
+
+function summary(items) {
+  const done = (items || []).filter((i) => i.before && i.after);
+  const before = done.reduce((s, i) => s + i.before, 0);
+  const after = done.reduce((s, i) => s + i.after, 0);
+  return { count: done.length, before, after, saved: Math.max(0, before - after), percent: savings(before, after) };
+}
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// تحميل الصورة وضغطها بالكانفاس (بتتنفذ في المتصفح)
+function loadImage(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('مش قادر أقرا الصورة')); };
+    img.src = url;
+  });
+}
+
+function compressOne(item, opts) {
+  return loadImage(item.file).then(function (img) {
+    var size = targetSize(img.naturalWidth || img.width, img.naturalHeight || img.height, opts.maxWidth);
+    var canvas = document.createElement('canvas');
+    canvas.width = size.width; canvas.height = size.height;
+    var ctx = canvas.getContext('2d');
+    if (opts.mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size.width, size.height); }
+    ctx.drawImage(img, 0, 0, size.width, size.height);
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) {
+        if (!blob) return reject(new Error('الضغط فشل'));
+        resolve({ blob: blob, width: size.width, height: size.height });
+      }, opts.mime, opts.quality);
+    });
+  });
+}
+
+
+var state = { maxWidth: 1600, q: 0.8, mime: 'image/webp', ext: 'webp', items: [] };
+
+function init() {
+  var preset = document.getElementById('preset');
+  PRESETS.forEach(function (p) {
+    var o = document.createElement('option');
+    o.value = p.width; o.textContent = p.label;
+    if (p.width === state.maxWidth) o.selected = true;
+    preset.appendChild(o);
+  });
+  var fmt = document.getElementById('format');
+  FORMATS.forEach(function (f) {
+    var o = document.createElement('option');
+    o.value = f.mime; o.textContent = f.label;
+    if (f.mime === state.mime) o.selected = true;
+    fmt.appendChild(o);
+  });
+  preset.addEventListener('change', function () { state.maxWidth = Number(preset.value) || 1600; resetResults(); });
+  fmt.addEventListener('change', function () {
+    var f = FORMATS.filter(function (x) { return x.mime === fmt.value; })[0] || FORMATS[0];
+    state.mime = f.mime; state.ext = f.ext; resetResults();
+  });
+  var q = document.getElementById('quality');
+  q.addEventListener('input', function () {
+    state.q = quality(Number(q.value) / 100);
+    document.getElementById('qval').textContent = Math.round(state.q * 100);
+    resetResults();
+  });
+  document.getElementById('qval').textContent = Math.round(state.q * 100);
+
+  var drop = document.getElementById('drop');
+  var file = document.getElementById('file');
+  drop.addEventListener('click', function () { file.click(); });
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('hot'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('hot'); }); });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+  file.addEventListener('change', function () { addFiles(file.files); file.value = ''; });
+
+  document.getElementById('run').addEventListener('click', compressAll);
+  document.getElementById('dl').addEventListener('click', downloadAll);
+  document.getElementById('clear').addEventListener('click', function () { state.items = []; render(); });
+}
+
+function resetResults() {
+  state.items.forEach(function (it) { it.after = 0; it.outUrl = ''; it.status = 'جاهزة'; });
+  render();
+}
+
+function addFiles(files) {
+  var list = Array.prototype.slice.call(files || []).filter(function (f) { return /^image\//.test(f.type); });
+  list.forEach(function (f) {
+    state.items.push({
+      id: 'i' + Math.random().toString(36).slice(2),
+      file: f, name: f.name, before: f.size, after: 0,
+      status: 'جاهزة', outUrl: '', thumb: URL.createObjectURL(f), w: 0, h: 0,
+    });
+  });
+  render();
+}
+
+window.__compressOne = compressOne;
+
+function compressAll() {
+  if (!state.items.length) return;
+  var run = document.getElementById('run');
+  run.disabled = true;
+  var opts = { maxWidth: state.maxWidth, mime: state.mime, quality: state.q };
+  var chain = Promise.resolve();
+  state.items.forEach(function (item) {
+    chain = chain.then(function () {
+      item.status = 'جاري الضغط…';
+      render();
+      return compressOne(item, opts).then(function (res) {
+        if (item.outUrl) URL.revokeObjectURL(item.outUrl);
+        item.outUrl = URL.createObjectURL(res.blob);
+        item.after = res.blob.size;
+        item.w = res.width; item.h = res.height;
+        item.status = res.blob.size >= item.before ? 'الأصلي أصغر' : 'تم';
+        render();
+      }).catch(function () { item.status = 'فشلت'; render(); });
+    });
+  });
+  return chain.then(function () { run.disabled = false; render(); });
+}
+window.__compressAll = compressAll;
+
+function download(item) {
+  if (!item.outUrl) return;
+  var a = document.createElement('a');
+  a.href = item.outUrl;
+  a.download = outName(item.name, state.ext);
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function downloadAll() {
+  state.items.filter(function (i) { return i.outUrl; }).forEach(function (i, idx) {
+    setTimeout(function () { download(i); }, idx * 350);
+  });
+}
+
+function render() {
+  var list = document.getElementById('list');
+  list.innerHTML = '';
+  state.items.forEach(function (item) {
+    var row = document.createElement('div');
+    row.className = 'item';
+    var sizes = item.after
+      ? (item.after >= item.before
+        ? '<div class="sizes">' + formatBytes(item.before) + ' ← ' + formatBytes(item.after) + ' · <strong>الحجم طلع أكبر من الأصل، استخدم الأصل أو قلل الجودة</strong> · ' + item.w + '×' + item.h + '</div>'
+        : '<div class="sizes">' + formatBytes(item.before) + ' ← ' + formatBytes(item.after) + ' · <span class="save">وفّرت ' + savings(item.before, item.after) + '%</span> · ' + item.w + '×' + item.h + '</div>')
+      : '<div class="sizes">' + formatBytes(item.before) + ' · ' + item.status + '</div>';
+    row.innerHTML = '<img class="thumb" src="' + item.thumb + '" alt=""><div><div class="name">' + escapeHTML(item.name) + '</div>' + sizes + '</div>';
+    var btn = document.createElement('button');
+    btn.className = 'ghost';
+    btn.textContent = 'نزّل';
+    btn.disabled = !item.outUrl;
+    btn.addEventListener('click', function () { download(item); });
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+  var any = state.items.length > 0;
+  var done = state.items.filter(function (i) { return i.outUrl; }).length;
+  document.getElementById('run').disabled = !any;
+  document.getElementById('dl').disabled = !done;
+  document.getElementById('clear').disabled = !any;
+  var s = summary(state.items);
+  var box = document.getElementById('summary');
+  if (s.count) {
+    box.hidden = false;
+    box.textContent = 'خلصت ' + s.count + ' صورة: ' + formatBytes(s.before) + ' ← ' + formatBytes(s.after) + ' (وفّرت ' + s.percent + '%)';
+  } else {
+    box.hidden = true;
+  }
+}
+
+init();
+render();
+</script>
+
+<script>
+(function(){
+  var origAdd = window.addFiles;
+  window.addFiles = function(files){ origAdd(Array.prototype.slice.call(files || []).slice(0,1)); };
+  window.download = function(){
+    var box = document.getElementById('summary');
+    box.hidden = false;
+    box.textContent = 'دي نسخة تجريبية: صورة واحدة في المرة، والتنزيل في النسخة الكاملة.';
+  };
+  window.downloadAll = function(){ window.download(); };
+})();
+</script>
+<script>(function(){var b=document.createElement('div');b.textContent="نسخة تجريبية من ضاغط الصور: جرّب على صورة واحدة، التنزيل في النسخة الكاملة.";b.style.cssText='background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.8';var w=document.querySelector('.wrap');w.insertBefore(b,w.children[1]);})();</script></body>
+</html>
