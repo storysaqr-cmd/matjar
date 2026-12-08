@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صانع البايو — بايو جاهز لكل منصة في حدود أحرفها</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150;--soft:#f2ece0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding:26px 16px 60px}
+header h1{font-size:1.45rem;margin:0 0 8px}
+header p{margin:0 0 18px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{font-size:1rem;margin:0 0 12px}
+label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:6px}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px 16px;color:inherit}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.ghost{background:#fff}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.meta{font-size:.85rem;color:var(--muted);margin-top:10px}
+.plat{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:#fffdf8}
+.plat .head{display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted);margin-bottom:10px}
+.bio{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;white-space:pre-wrap;word-break:break-word}
+.bio .row{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:.75rem;color:var(--muted);margin-top:6px}
+.bio .row button{font-size:.75rem;padding:4px 10px}
+footer{font-size:.8rem;color:var(--muted);margin-top:24px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>صانع البايو</h1>
+    <p>اكتب بياناتك مرة واحدة، وهتطلعلك صيغ بايو جاهزة لكل منصة، كل واحدة جوه حد الأحرف بتاعها.</p>
+  </header>
+
+  <div class="card">
+    <div class="grid2">
+      <div><label>الاسم</label><input id="name" placeholder="مثال: مصطفى محمود"></div>
+      <div><label>المجال</label><input id="field" placeholder="مثال: كاتب ومصمم"></div>
+    </div>
+    <div style="margin-top:12px"><label>الخدمة (باختصار)</label><input id="service" placeholder="مثال: بكتب مقالات وأصمم هويات بصرية"></div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label>بتساعد مين</label><input id="audience" placeholder="مثال: أصحاب المشاريع الصغيرة"></div>
+      <div><label>دعوة للتواصل (اختياري)</label><input id="cta" placeholder="مثال: كل التفاصيل في اللينك"></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="go">ولّد البايو</button>
+      <button class="ghost" id="sample">حطّ مثال</button>
+      <button class="ghost" id="clear">امسح</button>
+    </div>
+    <div class="meta" id="meta"></div>
+  </div>
+
+  <div id="out"></div>
+
+  <footer>
+    الأداة دي اتبنت بأدوات ذكاء اصطناعي. البيانات بتفضل على جهازك ومش بتتبعت لأي مكان.
+  </footer>
+</div>
+
+<script>
+// صانع البايو — يبني صيغ بايو جاهزة لكل منصة في حدود أحرفها
+
+const PLATFORMS = [
+  { id: 'x', name: 'X (تويتر)', limit: 160 },
+  { id: 'instagram', name: 'إنستجرام', limit: 150 },
+  { id: 'tiktok', name: 'تيك توك', limit: 80 },
+  { id: 'facebook', name: 'فيسبوك', limit: 101 },
+  { id: 'youtube', name: 'يوتيوب (وصف القناة)', limit: 1000 },
+  { id: 'linkedin', name: 'لينكدإن', limit: 2600 },
+];
+
+function clean(v) {
+  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+}
+
+function fit(text, limit) {
+  const t = clean(text);
+  const cap = Math.max(10, Number(limit) || 150);
+  if (t.length <= cap) return t;
+  const cut = t.slice(0, cap - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  const base = lastSpace > cap * 0.5 ? cut.slice(0, lastSpace) : cut;
+  return base.replace(/[،,.\s]+$/, '') + '…';
+}
+
+// بيبني صيغ بايو مرتبة من الأطول للأقصر، وكل صيغة بتتقص على حد المنصة
+function buildBios(input, limit) {
+  const name = clean(input && input.name);
+  const field = clean(input && input.field);
+  const service = clean(input && input.service);
+  const audience = clean(input && input.audience);
+  const cta = clean(input && input.cta);
+
+  const bits = [];
+  const head = [name, field].filter(Boolean).join(' | ');
+  const who = audience ? 'بساعد ' + audience : '';
+  const what = service ? service : (field ? 'شغل ' + field : '');
+  const call = cta ? cta : '';
+
+  const lines = [];
+  if (head && what) lines.push([head, what, call].filter(Boolean).join('\n'));
+  if (what && who) lines.push([what, who, call].filter(Boolean).join(' · '));
+  if (head) lines.push([head, who, call].filter(Boolean).join(' · '));
+  if (what) lines.push([what, call].filter(Boolean).join(' · '));
+  if (field && service) lines.push(field + ': ' + service + (call ? ' — ' + call : ''));
+
+  const seen = [];
+  const out = [];
+  for (const l of lines) {
+    const fitted = fit(l, limit);
+    if (fitted && !seen.includes(fitted)) { seen.push(fitted); out.push(fitted); }
+  }
+  if (!out.length) out.push(fit('اكتب اسمك ومجالك الأول.', limit));
+  return out.slice(0, 5);
+}
+
+function buildAll(input) {
+  return PLATFORMS.map((p) => ({ platform: p, bios: buildBios(input, p.limit) }));
+}
+
+function stats(input) {
+  const filled = ['name', 'field', 'service', 'audience', 'cta'].filter((k) => clean(input && input[k])).length;
+  return { filled, ready: filled >= 2 };
+}
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+
+function readForm() {
+  return {
+    name: document.getElementById('name').value,
+    field: document.getElementById('field').value,
+    service: document.getElementById('service').value,
+    audience: document.getElementById('audience').value,
+    cta: document.getElementById('cta').value,
+  };
+}
+
+function updateMeta() {
+  var s = stats(readForm());
+  document.getElementById('meta').textContent = s.ready
+    ? 'جاهز — هتطلعلك صيغ لكل المنصات.'
+    : 'اكتب الاسم والمجال على الأقل.';
+}
+
+function render() {
+  var input = readForm();
+  var all = buildAll(input);
+  var out = document.getElementById('out');
+  out.innerHTML = all.map(function (item) {
+    return '<div class="plat"><div class="head"><strong>' + escapeHTML(item.platform.name) + '</strong>' +
+      '<span>حد ' + item.platform.limit + ' حرف</span></div>' +
+      item.bios.map(function (b) {
+        return '<div class="bio">' + escapeHTML(b) + '<div class="row"><span>' + b.length + ' / ' + item.platform.limit + '</span>' +
+          '<button class="ghost" data-bio="' + escapeHTML(b) + '">انسخ</button></div></div>';
+      }).join('') + '</div>';
+  }).join('');
+  Array.prototype.forEach.call(out.querySelectorAll('button[data-bio]'), function (btn) {
+    btn.addEventListener('click', function () {
+      copyText(btn.getAttribute('data-bio'));
+      btn.textContent = 'اتنسخ';
+      setTimeout(function () { btn.textContent = 'انسخ'; }, 1200);
+    });
+  });
+}
+
+function copyText(t) {
+  if (navigator.clipboard) { navigator.clipboard.writeText(t); return; }
+  var ta = document.createElement('textarea');
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+}
+
+var SAMPLE = { name: 'مصطفى محمود', field: 'كاتب ومصمم', service: 'بكتب مقالات وأصمم هويات بصرية للمشاريع الصغيرة', audience: 'أصحاب المشاريع اللي بيبدأوا', cta: 'كل التفاصيل في اللينك' };
+
+document.getElementById('go').addEventListener('click', render);
+document.getElementById('sample').addEventListener('click', function () {
+  Object.keys(SAMPLE).forEach(function (k) { document.getElementById(k).value = SAMPLE[k]; });
+  updateMeta(); render();
+});
+document.getElementById('clear').addEventListener('click', function () {
+  ['name', 'field', 'service', 'audience', 'cta'].forEach(function (k) { document.getElementById(k).value = ''; });
+  document.getElementById('out').innerHTML = '';
+  updateMeta();
+});
+['name', 'field', 'service', 'audience', 'cta'].forEach(function (k) {
+  document.getElementById(k).addEventListener('input', updateMeta);
+});
+updateMeta();
+</script>
+
+<script>
+(function(){
+  var origCopy = window.copyText;
+  window.copyText = function(){
+    var m = document.getElementById('meta');
+    m.textContent = 'النسخ في النسخة الكاملة. جرّب على بياناتك الأول.';
+  };
+  var b=document.createElement('div');
+  b.textContent='نسخة تجريبية من صانع البايو: ولّد براحتك، والنسخ في النسخة الكاملة.';
+  b.style.cssText='background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.8';
+  var w=document.querySelector('.wrap'); w.insertBefore(b,w.children[1]);
+})();
+</script>
+</body>
+</html>
