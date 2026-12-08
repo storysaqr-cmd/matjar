@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://storysaqr-cmd.github.io/matjar/sitemap.xml
