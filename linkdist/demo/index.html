@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>لينكاتي</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;max-width:460px;width:100%;box-shadow:0 10px 30px rgba(31,36,48,.06);text-align:center}
+h1{font-size:1.25rem;margin:0 0 10px}
+p{margin:0 0 14px;color:var(--muted);line-height:1.7}
+a.btn{display:inline-block;background:var(--green);color:#fff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:700}
+.count{font-size:2rem;font-weight:800;color:var(--green);margin:6px 0 12px}
+small{display:block;margin-top:16px;color:var(--muted);font-size:.78rem;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>لينكاتي</h1>
+  <p>جاري تحويلك للينك التالي…</p>
+  <div class="count" id="c">3</div>
+  <a class="btn" id="go" href="#">افتح اللينك</a>
+  <small>لو مفتحش، اضغط الزرار</small>
+  <small>الصفحة دي اتبنت بأدوات ذكاء اصطناعي.</small>
+</div>
+<script>
+var LINKS = [{"name":"يوتيوب","url":"https://youtube.com/@example","weight":3},{"name":"تيك توك","url":"https://tiktok.com/@example","weight":2},{"name":"تلجرام","url":"https://t.me/example","weight":1}];
+var KEY = "ld_لينكاتي";
+function pickNext(links, counter) {
+  if (!links || !links.length) return null;
+  const bag = [];
+  for (const l of links) {
+    const w = Math.max(1, Math.min(10, Number(l.weight) || 1));
+    for (let i = 0; i < w; i++) bag.push(l);
+  }
+  const n = Number(counter) || 0;
+  const i = ((n % bag.length) + bag.length) % bag.length;
+  return bag[i];
+}
+(function(){
+  var n = 0;
+  try { n = parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch (e) {}
+  try { localStorage.setItem(KEY, String(n + 1)); } catch (e) {}
+  var pick = pickNext(LINKS, n);
+  if (!pick) {
+    document.querySelector('.card').innerHTML = '<h1>مفيش لينكات لسه</h1><p>ضيف لينك واحد على الأقل من الأداة.</p>';
+    return;
+  }
+  var go = document.getElementById('go');
+  go.href = pick.url;
+  go.textContent = pick.name || 'افتح اللينك';
+  var left = 3;
+  var el = document.getElementById('c');
+  if (!left) { location.replace(pick.url); return; }
+  var t = setInterval(function(){
+    left--;
+    el.textContent = left > 0 ? left : 0;
+    if (left <= 0) { clearInterval(t); location.replace(pick.url); }
+  }, 1000);
+})();
+</script>
+</body>
+</html>
