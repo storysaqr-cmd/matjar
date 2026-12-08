@@ -3,8 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<title>موزّع اللينكات — أداة توزيع الزوار على أكتر من لينك</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150;--soft:#f2ece0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.6}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 60px}
+header h1{font-size:1.5rem;margin:0 0 8px}
+header p{margin:0 0 22px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px}
+label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:inherit}
+.row{display:grid;grid-template-columns:1.2fr 2fr .7fr auto;gap:10px;align-items:end;margin-bottom:10px}
+@media(max-width:640px){.row{grid-template-columns:1fr 1fr;}.row .del{grid-column:span 2}}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px 16px;color:inherit}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.ghost{background:#fff}
+.del{background:#fff;border-color:#f0c8c8;color:#b42318;padding:10px 12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.bar{height:10px;background:var(--soft);border-radius:6px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--green)}
+.stat{font-size:.85rem;color:var(--muted);margin-bottom:10px}
+footer{font-size:.8rem;color:var(--muted);margin-top:26px;border-top:1px solid var(--line);padding-top:14px}
+.warn{background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:12px 14px;font-size:.85rem;margin-bottom:18px}
+h2{font-size:1.05rem;margin:0 0 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>موزّع اللينكات</h1>
+    <p>حط لينكاتك مرة واحدة، وكل زائر يتحوّل للينك التالي بالتبادل. الأداة بتطلعلك صفحة HTML جاهزة ترفعها في أي استضافة مجانية.</p>
+  </header>
+
+  <div class="warn">ملاحظة مهمة: لو استخدمت الأداة في نشر أو توزيع تلقائي يومي على نفس المنصة، حسابك ممكن يتعرض للقفل. الأفضل تستخدمها يوم بعد يوم وبحدود معقولة.</div>
+
+  <div class="card">
+    <h2>بيانات الصفحة</h2>
+    <div class="grid2">
+      <div><label>عنوان الصفحة</label><input id="title" value="لينكاتي"></div>
+      <div><label>مدة التحويل (ثانية)</label><input id="seconds" type="number" min="0" max="15" value="2"></div>
+    </div>
+    <div style="margin-top:12px"><label>ملاحظة تحت الزرار (اختياري)</label><input id="note" placeholder="مثال: لو مفتحش، اضغط الزرار"></div>
+  </div>
+
+  <div class="card">
+    <h2>اللينكات</h2>
+    <div id="rows"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+      <button class="ghost" id="add">+ ضيف لينك</button>
+      <button class="ghost" id="demo">املأ مثال</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>معاينة التوزيع (١٠٠ زائر)</h2>
+    <div id="preview"></div>
+  </div>
+
+  <div class="card">
+    <h2>الصفحة الجاهزة</h2>
+    <p class="stat">نزّل الملف وارفعه على GitHub Pages أو Netlify (مجانًا)، وبعدها ابعت اللينك للناس.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="primary" id="download">نزّل الصفحة الجاهزة</button>
+      <button class="ghost" id="copy">انسخ الكود</button>
+      <button class="ghost" id="reset">امسح الكل</button>
+    </div>
+    <p class="stat" id="status" style="margin-top:12px"></p>
+  </div>
+
+  <footer><a href="https://storysaqr-cmd.github.io/matjar/programs.html" style="color:#0f7a3d;font-weight:600;display:inline-block;margin-bottom:6px">من متجر غزوات — شوف باقي الأدوات</a><br>
+    الأداة دي اتبنت بأدوات ذكاء اصطناعي، ومفيش بيانات بتطلع من جهازك: كل حاجة بتتخزن في المتصفح عندك بس.
+  </footer>
+</div>
+
+<script>
+// منطق موزّع اللينكات — دوال نقية قابلة للاختبار
+// الفكرة: كل زائر ياخد اللينك التالي في دورة مرجّحة، فالتوزيع يبقى عادل وثابت.
+
+const MAX_LINKS = 20;
+const MAX_WEIGHT = 10;
+
+function normalizeLinks(raw) {
+  const out = [];
+  for (const item of raw || []) {
+    const name = String(item && item.name ? item.name : '').trim().slice(0, 60);
+    let url = String(item && item.url ? item.url : '').trim();
+    if (!url) continue;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) continue;
+    const weight = Math.max(1, Math.min(MAX_WEIGHT, Math.round(Number(item && item.weight) || 1)));
+    out.push({ name: name || url.replace(/^https?:\/\//i, '').slice(0, 40), url, weight });
+    if (out.length >= MAX_LINKS) break;
+  }
+  return out;
+}
+
+// كيس مرجّح: كل لينك بيتكرر بعدد وزنه، والاختيار بيدور عليه بالترتيب
+function pickNext(links, counter) {
+  if (!links || !links.length) return null;
+  const bag = [];
+  for (const l of links) {
+    const w = Math.max(1, Math.min(10, Number(l.weight) || 1));
+    for (let i = 0; i < w; i++) bag.push(l);
+  }
+  const n = Number(counter) || 0;
+  const i = ((n % bag.length) + bag.length) % bag.length;
+  return bag[i];
+}
+
+// محاكاة عدد زيارات وإرجاع التوزيع
+function distribution(links, visits) {
+  const counts = {};
+  for (let i = 0; i < visits; i++) {
+    const p = pickNext(links, i);
+    if (!p) break;
+    counts[p.url] = (counts[p.url] || 0) + 1;
+  }
+  return counts;
+}
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function slugify(s) {
+  return String(s || 'links').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'links';
+}
+
+// كود الاختيار اللي بيتحط في الصفحة الناتجة (نفس الدالة بالحرف)
+const PICK_SRC = pickNext.toString();
+
+function buildDistributorHTML(links, opts = {}) {
+  const title = String(opts.title || 'لينكات').slice(0, 80);
+  const note = String(opts.note || '').slice(0, 300);
+  const seconds = Math.max(0, Math.min(15, Number(opts.seconds == null ? 2 : opts.seconds)));
+  const key = 'ld_' + slugify(title);
+  const clean = normalizeLinks(links);
+  const data = JSON.stringify(clean).replace(/</g, '\\u003c');
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>لينكاتي</title>
+<title>${escapeHTML(title)}</title>
 <style>
 :root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150}
 *{box-sizing:border-box}
@@ -19,27 +169,17 @@ small{display:block;margin-top:16px;color:var(--muted);font-size:.78rem;line-hei
 </head>
 <body>
 <div class="card">
-  <h1>لينكاتي</h1>
+  <h1>${escapeHTML(title)}</h1>
   <p>جاري تحويلك للينك التالي…</p>
-  <div class="count" id="c">3</div>
+  <div class="count" id="c">${seconds}</div>
   <a class="btn" id="go" href="#">افتح اللينك</a>
-  <small>لو مفتحش، اضغط الزرار</small>
+  ${note ? `<small>${escapeHTML(note)}</small>` : ''}
   <small>الصفحة دي اتبنت بأدوات ذكاء اصطناعي.</small>
 </div>
 <script>
-var LINKS = [{"name":"يوتيوب","url":"https://youtube.com/@example","weight":3},{"name":"تيك توك","url":"https://tiktok.com/@example","weight":2},{"name":"تلجرام","url":"https://t.me/example","weight":1}];
-var KEY = "ld_لينكاتي";
-function pickNext(links, counter) {
-  if (!links || !links.length) return null;
-  const bag = [];
-  for (const l of links) {
-    const w = Math.max(1, Math.min(10, Number(l.weight) || 1));
-    for (let i = 0; i < w; i++) bag.push(l);
-  }
-  const n = Number(counter) || 0;
-  const i = ((n % bag.length) + bag.length) % bag.length;
-  return bag[i];
-}
+var LINKS = ${data};
+var KEY = ${JSON.stringify(key)};
+${PICK_SRC}
 (function(){
   var n = 0;
   try { n = parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch (e) {}
@@ -52,7 +192,7 @@ function pickNext(links, counter) {
   var go = document.getElementById('go');
   go.href = pick.url;
   go.textContent = pick.name || 'افتح اللينك';
-  var left = 3;
+  var left = ${seconds};
   var el = document.getElementById('c');
   if (!left) { location.replace(pick.url); return; }
   var t = setInterval(function(){
@@ -61,6 +201,112 @@ function pickNext(links, counter) {
     if (left <= 0) { clearInterval(t); location.replace(pick.url); }
   }, 1000);
 })();
+<\/script>
+</body>
+</html>
+`;
+}
+
+
+var state = { title: 'لينكاتي', seconds: 2, note: '', links: [] };
+
+function save() {
+  try { localStorage.setItem('linkdist_state', JSON.stringify(state)); } catch (e) {}
+}
+function load() {
+  try {
+    var raw = localStorage.getItem('linkdist_state');
+    if (raw) state = Object.assign(state, JSON.parse(raw));
+  } catch (e) {}
+}
+function readForm() {
+  state.title = document.getElementById('title').value || 'لينكاتي';
+  state.seconds = Math.max(0, Math.min(15, Number(document.getElementById('seconds').value) || 0));
+  state.note = document.getElementById('note').value || '';
+  state.links = [];
+  document.querySelectorAll('#rows .row').forEach(function (row) {
+    state.links.push({
+      name: row.querySelector('.name').value,
+      url: row.querySelector('.url').value,
+      weight: Number(row.querySelector('.weight').value) || 1,
+    });
+  });
+  state.links = normalizeLinks(state.links);
+  save();
+  renderPreview();
+}
+function addRow(link) {
+  var row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML =
+    '<div><label>الاسم</label><input class="name" value=""></div>' +
+    '<div><label>اللينك</label><input class="url" placeholder="https://" value=""></div>' +
+    '<div><label>الوزن</label><input class="weight" type="number" min="1" max="10" value="1"></div>' +
+    '<div><button class="del">حذف</button></div>';
+  row.querySelector('.name').value = link ? link.name || '' : '';
+  row.querySelector('.url').value = link ? link.url || '' : '';
+  row.querySelector('.weight').value = link ? link.weight || 1 : 1;
+  row.querySelector('.del').addEventListener('click', function () { row.remove(); readForm(); });
+  row.addEventListener('input', readForm);
+  document.getElementById('rows').appendChild(row);
+}
+function renderPreview() {
+  var links = normalizeLinks(state.links);
+  var box = document.getElementById('preview');
+  if (!links.length) { box.innerHTML = '<p class="stat">ضيف لينك واحد على الأقل.</p>'; return; }
+  var dist = distribution(links, 100);
+  box.innerHTML = links.map(function (l) {
+    var c = dist[l.url] || 0;
+    return '<div style="margin-bottom:10px"><div class="stat">' + escapeHTML(l.name) + ' — ' + c + ' زائر (' + c + '%) · وزن ' + l.weight + '</div><div class="bar"><i style="width:' + c + '%"></i></div></div>';
+  }).join('');
+}
+function renderAll() {
+  document.getElementById('title').value = state.title;
+  document.getElementById('seconds').value = state.seconds;
+  document.getElementById('note').value = state.note;
+  document.getElementById('rows').innerHTML = '';
+  (state.links && state.links.length ? state.links : [{}]).forEach(addRow);
+  readForm();
+}
+document.getElementById('add').addEventListener('click', function () { addRow({}); });
+document.getElementById('demo').addEventListener('click', function () {
+  state.links = [
+    { name: 'يوتيوب', url: 'https://youtube.com/@example', weight: 3 },
+    { name: 'تيك توك', url: 'https://tiktok.com/@example', weight: 2 },
+    { name: 'تلجرام', url: 'https://t.me/example', weight: 1 },
+  ];
+  renderAll();
+});
+document.getElementById('download').addEventListener('click', function () {
+  readForm();
+  var html = buildDistributorHTML(state.links, { title: state.title, note: state.note, seconds: state.seconds });
+  var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'index.html';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  document.getElementById('status').textContent = 'تم تنزيل index.html — ارفعه على استضافة مجانية وابعت اللينك.';
+});
+document.getElementById('copy').addEventListener('click', function () {
+  readForm();
+  var html = buildDistributorHTML(state.links, { title: state.title, note: state.note, seconds: state.seconds });
+  navigator.clipboard.writeText(html).then(function () {
+    document.getElementById('status').textContent = 'تم نسخ الكود.';
+  }, function () {
+    document.getElementById('status').textContent = 'المتصفح منع النسخ، استخدم زرار التنزيل.';
+  });
+});
+document.getElementById('reset').addEventListener('click', function () {
+  state = { title: 'لينكاتي', seconds: 2, note: '', links: [] };
+  save(); renderAll();
+});
+['title', 'seconds', 'note'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', readForm);
+});
+load();
+renderAll();
 </script>
 </body>
 </html>
