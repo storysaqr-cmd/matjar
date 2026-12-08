@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خطة محتوى أسبوعية — ٧ أيام جاهزة</title>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e6dfd2;--green:#12a150;--soft:#f2ece0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding:26px 16px 60px}
+header h1{font-size:1.45rem;margin:0 0 8px}
+header p{margin:0 0 18px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{font-size:1rem;margin:0 0 12px}
+label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:6px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px 16px;color:inherit}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+button.ghost{background:#fff}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.day{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#fffdf8}
+.day .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.chip{background:#eef7f1;border:1px solid #cdebd8;color:#0f7a3d;border-radius:999px;padding:3px 12px;font-size:.78rem}
+.day .idea{font-weight:600;margin-bottom:6px}
+.day .note{font-size:.82rem;color:var(--muted)}
+footer{font-size:.8rem;color:var(--muted);margin-top:24px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>خطة محتوى أسبوعية</h1>
+    <p>قول مجالك وهدفك، وهتطلعلك خطة ٧ أيام: نوع المحتوى وفكرته وملاحظة التنفيذ لكل يوم.</p>
+  </header>
+
+  <div class="card">
+    <div class="grid2">
+      <div><label>المجال</label><input id="field" placeholder="مثال: التصميم"></div>
+      <div><label>الخدمة أو المنتج</label><input id="service" placeholder="مثال: تصميم الهويات"></div>
+    </div>
+    <div class="grid3">
+      <div><label>الهدف</label><select id="goal"></select></div>
+      <div><label>عدد البوستات في الأسبوع</label><input id="posts" type="number" min="1" max="7" value="5"></div>
+      <div style="display:flex;align-items:flex-end"><button class="primary" id="go" style="width:100%">ولّد الخطة</button></div>
+    </div>
+    <div class="actions">
+      <button class="ghost" id="sample">حطّ مثال</button>
+      <button class="ghost" id="copy" disabled>انسخ الخطة كنص</button>
+      <button class="ghost" id="clear">امسح</button>
+    </div>
+  </div>
+
+  <div id="out"></div>
+
+  <footer>
+    الأداة دي اتبنت بأدوات ذكاء اصطناعي. مفيش بيانات بتتبعت لأي مكان.
+  </footer>
+</div>
+
+<script>
+// خطة محتوى أسبوعية — بتولّد خطة ٧ أيام من قوالب مرتبطة بالهدف والمجال
+
+const GOALS = [
+  { id: 'followers', name: 'زيادة متابعين' },
+  { id: 'sales', name: 'مبيعات' },
+  { id: 'engage', name: 'تفاعل' },
+  { id: 'trust', name: 'بناء ثقة' },
+];
+
+const FORMATS = ['ريلز', 'كاروسيل', 'ستوري', 'بوست نصي', 'لايف'];
+
+const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+
+const IDEAS = {
+  followers: [
+    { format: 'ريلز', idea: 'غلطة شائعة في {field} — ٣٠ ثانية فيها نصيحة واحدة بس', note: 'أول ٣ ثواني فيها الوعد، والنهاية سؤال' },
+    { format: 'كاروسيل', idea: '٥ حاجات كنت أتمنى أعرفها قبل ما أبدأ في {field}', note: 'شريحة لكل نقطة، وآخر شريحة دعوة للمتابعة' },
+    { format: 'ستوري', idea: 'سؤال للجمهور: إيه أصعب حاجة في {field}؟', note: 'استخدم ستيكر الأسئلة ورُد في ستوري تاني' },
+    { format: 'بوست نصي', idea: 'قصة قصيرة: أول مرة جربت فيها {field}', note: 'قصة فيها مشكلة وحل ونتيجة' },
+    { format: 'ريلز', idea: 'قبل وبعد في {field}', note: 'لقطة سريعة للمقارنة' },
+    { format: 'كاروسيل', idea: 'مصطلحات {field} اللي لازم تعرفها', note: 'مصطلح في كل شريحة بشرح سطرين' },
+    { format: 'ستوري', idea: 'استفتاء: أيهما أفضل لك في {field}؟', note: 'خيارين بس، وشارك النتيجة بعدين' },
+  ],
+  sales: [
+    { format: 'كاروسيل', idea: 'المشكلة اللي بيحلها {service} خطوة بخطوة', note: 'وجّه للينك في آخر شريحة' },
+    { format: 'ريلز', idea: 'نتيجة حقيقية من شغل {service}', note: 'أرقام أو لقطات قبل وبعد' },
+    { format: 'ستوري', idea: 'سؤال وجواب عن {service}: التكلفة والوقت', note: 'جاوب بصراحة وبلا مبالغة' },
+    { format: 'بوست نصي', idea: 'مين المناسب له {service} ومين لأ', note: 'الصدق في «مين لأ» بيبيع أكتر' },
+    { format: 'كاروسيل', idea: '٣ أخطاء بتخلي {service} ما يجيبش نتيجة', note: 'كل خطأ مع حل عملي' },
+    { format: 'ستوري', idea: 'كوبون أو عرض محدود لـ{service}', note: 'مدة العرض مكتوبة بوضوح' },
+    { format: 'ريلز', idea: 'جولة سريعة جوه {service}', note: 'خلّي المشاهدة تحس بالشغل نفسه' },
+  ],
+  engage: [
+    { format: 'ستوري', idea: 'استفتاء سريع عن {field}', note: 'سؤال واحد بس' },
+    { format: 'بوست نصي', idea: 'رأيي في موضوع ساخن في {field} — وانت رأيك إيه؟', note: 'اسأل في آخر سطر' },
+    { format: 'كاروسيل', idea: '٥ أسئلة بتيجيلي دايمًا عن {field}', note: 'جاوب في الشرائح وسيب سؤال مفتوح' },
+    { format: 'ريلز', idea: 'رد على تعليق متكرر', note: 'اقتبس التعليق في الفيديو' },
+    { format: 'ستوري', idea: 'خلف الكواليس: يوم شغل في {field}', note: 'ستوري قصير وواقعي' },
+    { format: 'بوست نصي', idea: 'صحّح مفهوم غلط عن {field}', note: 'قول المفهوم الغلط الأول' },
+    { format: 'ستوري', idea: 'صندوق أسئلة مفتوح', note: 'جاوب في ستوري تاني' },
+  ],
+  trust: [
+    { format: 'بوست نصي', idea: 'درس اتعلمته من شغل {field}', note: 'قصة شخصية بصدق' },
+    { format: 'كاروسيل', idea: 'طريقة شغلي في {service} من أول خطوة لآخرها', note: 'خطوات واضحة ومرقمة' },
+    { format: 'ريلز', idea: 'أداة بستخدمها كل يوم في {field}', note: 'اذكر عيبها كمان' },
+    { format: 'ستوري', idea: 'سؤال: إيه اللي محتاج تعرفه في {field}؟', note: 'اختار ٣ أسئلة ورد عليها' },
+    { format: 'بوست نصي', idea: 'حاجة غلط عملتها واتعلمت منها', note: 'الاعتراف بيبني ثقة أكتر من النجاح' },
+    { format: 'كاروسيل', idea: 'مقارنة بين طريقتين في {field}', note: 'قول مين الأنسب لكل حالة' },
+    { format: 'ستوري', idea: 'شهادة عميل (بإذنه)', note: 'من غير أسماء لو مش موافق' },
+  ],
+};
+
+function clean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+function buildPlan(input) {
+  const field = clean(input && input.field) || 'مجالك';
+  const service = clean(input && input.service) || 'خدمتك';
+  const goal = GOALS.some((g) => g.id === (input && input.goal)) ? input.goal : 'followers';
+  const posts = Math.max(1, Math.min(7, Math.round(Number(input && input.posts) || 5)));
+  const pool = IDEAS[goal];
+  const plan = [];
+  for (let i = 0; i < posts; i++) {
+    const item = pool[i % pool.length];
+    plan.push({
+      day: DAYS[i % DAYS.length],
+      format: item.format,
+      idea: item.idea.replace(/\{field\}/g, field).replace(/\{service\}/g, service),
+      note: item.note,
+    });
+  }
+  return plan;
+}
+
+function planToText(plan) {
+  return (plan || []).map((d, i) =>
+    (i + 1) + ') ' + d.day + ' — ' + d.format + '\n' + d.idea + '\nملاحظة: ' + d.note
+  ).join('\n\n');
+}
+
+function stats(plan) {
+  const counts = {};
+  (plan || []).forEach((d) => { counts[d.format] = (counts[d.format] || 0) + 1; });
+  return { total: (plan || []).length, byFormat: counts };
+}
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+
+var current = [];
+
+function init() {
+  var sel = document.getElementById('goal');
+  GOALS.forEach(function (g, i) {
+    var o = document.createElement('option');
+    o.value = g.id; o.textContent = g.name;
+    if (i === 0) o.selected = true;
+    sel.appendChild(o);
+  });
+  document.getElementById('go').addEventListener('click', render);
+  document.getElementById('sample').addEventListener('click', function () {
+    document.getElementById('field').value = 'التصميم';
+    document.getElementById('service').value = 'تصميم الهويات';
+    document.getElementById('goal').value = 'sales';
+    document.getElementById('posts').value = 5;
+    render();
+  });
+  document.getElementById('clear').addEventListener('click', function () {
+    document.getElementById('field').value = '';
+    document.getElementById('service').value = '';
+    document.getElementById('out').innerHTML = '';
+    current = [];
+    document.getElementById('copy').disabled = true;
+  });
+  document.getElementById('copy').addEventListener('click', function () { copyText(planToText(current)); });
+}
+
+function render() {
+  current = buildPlan({
+    field: document.getElementById('field').value,
+    service: document.getElementById('service').value,
+    goal: document.getElementById('goal').value,
+    posts: document.getElementById('posts').value,
+  });
+  var s = stats(current);
+  var out = document.getElementById('out');
+  out.innerHTML = '<div class="card"><h2>' + s.total + ' بوست في الأسبوع</h2>' +
+    current.map(function (d, i) {
+      return '<div class="day"><div class="head"><strong>' + escapeHTML(d.day) + '</strong><span class="chip">' + escapeHTML(d.format) + '</span></div>' +
+        '<div class="idea">' + escapeHTML(d.idea) + '</div><div class="note">' + escapeHTML(d.note) + '</div></div>';
+    }).join('') + '</div>';
+  document.getElementById('copy').disabled = false;
+}
+
+function copyText(t) {
+  if (navigator.clipboard) { navigator.clipboard.writeText(t); return; }
+  var ta = document.createElement('textarea');
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+}
+
+init();
+</script>
+
+<script>
+(function(){
+  window.copyText = function(){ var m=document.createElement('div'); m.textContent='النسخ في النسخة الكاملة.'; m.style.cssText='margin-top:10px;font-size:14px;color:#7a5200'; document.querySelector('.card').appendChild(m); };
+  var b=document.createElement('div');
+  b.textContent='نسخة تجريبية من خطة المحتوى: ولّد براحتك، والنسخ في النسخة الكاملة.';
+  b.style.cssText='background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;line-height:1.8';
+  var w=document.querySelector('.wrap'); w.insertBefore(b,w.children[1]);
+})();
+</script>
+</body>
+</html>
